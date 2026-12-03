@@ -1,9 +1,22 @@
+import os
 import uuid
+from pathlib import Path
 
 import requests
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 
 BASE_URL = "http://127.0.0.1:8000"
+EDITOR_EMAIL = "didier.gamboa@upy.edu.mx"
+
+
+def editor_headers():
+    password = os.getenv("EDITOR_MASTER_PASSWORD") or os.getenv("DB_PASSWORD")
+    r = requests.post(f"{BASE_URL}/auth/login", json={"email": EDITOR_EMAIL, "password": password}, timeout=5)
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['token']}"}
 
 
 def test_api_root():
@@ -52,7 +65,7 @@ def test_create_catalog_item_http():
         "category_id": 1,
         "location_id": 1,
     }
-    response = requests.post(f"{BASE_URL}/catalog-items", json=payload, timeout=5)
+    response = requests.post(f"{BASE_URL}/catalog-items", json=payload, headers=editor_headers(), timeout=5)
     assert response.status_code == 201
     assert response.json()["standardized_name"] == payload["standardized_name"]
 
@@ -64,6 +77,7 @@ def test_update_catalog_item_http():
     response = requests.put(
         f"{BASE_URL}/catalog-items/{item_id}",
         json={"technical_description": "Actualizado por prueba HTTP"},
+        headers=editor_headers(),
         timeout=5,
     )
     assert response.status_code == 200
@@ -74,6 +88,7 @@ def test_missing_catalog_item_http():
     response = requests.put(
         f"{BASE_URL}/catalog-items/999999",
         json={"technical_description": "No existe"},
+        headers=editor_headers(),
         timeout=5,
     )
     assert response.status_code == 404
@@ -83,6 +98,12 @@ def test_create_catalog_item_requires_name():
     response = requests.post(
         f"{BASE_URL}/catalog-items",
         json={"category_id": 1, "location_id": 1},
+        headers=editor_headers(),
         timeout=5,
     )
     assert response.status_code in (400, 201)
+
+
+def test_update_requires_editor_session_http():
+    response = requests.put(f"{BASE_URL}/catalog-items/1", json={"model": "X"}, timeout=5)
+    assert response.status_code == 401

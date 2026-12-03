@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 
@@ -12,6 +13,16 @@ from api.main import app
 
 
 client = TestClient(app)
+
+# Editor de pruebas: el Technical Coordinator de los datos de ejemplo + contraseña maestra del .env
+EDITOR_EMAIL = "didier.gamboa@upy.edu.mx"
+
+
+def editor_headers():
+    password = os.getenv("EDITOR_MASTER_PASSWORD") or os.getenv("DB_PASSWORD")
+    r = client.post("/auth/login", json={"email": EDITOR_EMAIL, "password": password})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['token']}"}
 
 
 def test_root_returns_static_frontend():
@@ -63,7 +74,7 @@ def test_create_catalog_item():
         "category_id": 1,
         "location_id": 1,
     }
-    response = client.post("/catalog-items", json=payload)
+    response = client.post("/catalog-items", json=payload, headers=editor_headers())
     assert response.status_code == 201
     assert response.json()["standardized_name"] == payload["standardized_name"]
 
@@ -75,6 +86,7 @@ def test_update_existing_catalog_item():
     response = client.put(
         f"/catalog-items/{item_id}",
         json={"technical_description": "Actualizado por prueba automatizada"},
+        headers=editor_headers(),
     )
     assert response.status_code == 200
     assert response.json()["item_id"] == item_id
@@ -84,5 +96,25 @@ def test_update_missing_catalog_item():
     response = client.put(
         "/catalog-items/999999",
         json={"technical_description": "No debe existir"},
+        headers=editor_headers(),
     )
+    assert response.status_code == 404
+
+
+def test_create_requires_editor_session():
+    response = client.post("/catalog-items", json={"standardized_name": "Sin sesión"})
+    assert response.status_code == 401
+
+
+def test_login_rejects_wrong_master_password():
+    response = client.post("/auth/login", json={"email": EDITOR_EMAIL, "password": "incorrecta"})
+    assert response.status_code == 401
+
+def test_remove_requires_editor_session():
+    response = client.delete("/catalog-items/1")
+    assert response.status_code == 401
+
+
+def test_remove_missing_catalog_item():
+    response = client.delete("/catalog-items/999999", headers=editor_headers())
     assert response.status_code == 404

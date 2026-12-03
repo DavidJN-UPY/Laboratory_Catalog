@@ -4,7 +4,7 @@ from db_config import get_engine
 
 expected = {
     "categories": 4, 
-    "physical_locations": 3, 
+    "physical_locations": 1, 
     "users": 3,
     "catalog_items": 8, 
     "audit_logs": 2
@@ -12,7 +12,7 @@ expected = {
 
 query = text("""
     SELECT i.internal_code, i.standardized_name, c.name AS category, 
-           CONCAT(p.building, ' - ', p.lab, ' (', p.shelf_cabinet, ')') AS location
+           CONCAT(p.lab, ' - ', p.building) AS location
     FROM catalog_items AS i
     JOIN categories AS c ON c.category_id = i.category_id
     JOIN physical_locations AS p ON p.location_id = i.location_id

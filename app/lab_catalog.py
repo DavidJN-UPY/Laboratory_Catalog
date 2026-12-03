@@ -1,13 +1,17 @@
+import base64
 import os
 from pathlib import Path
 import streamlit as st
 import pandas as pd
 import requests
 
+LOGO_PATH = Path(__file__).resolve().parents[1] / "frontend" / "img" / "upy_logo.png"
+LOGO_B64 = base64.b64encode(LOGO_PATH.read_bytes()).decode() if LOGO_PATH.is_file() else ""
+
 # Configuración de página
 st.set_page_config(
-    page_title="Catálogo Laboratorio de PCB",
-    page_icon="⚡",
+    page_title="Catálogo Laboratorio de PCB · UPY",
+    page_icon=str(LOGO_PATH) if LOGO_B64 else "⚡",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -20,7 +24,8 @@ st.markdown("""
             padding-bottom: 2.5rem;
         }
         .catalog-hero {
-            background: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%);
+            background: linear-gradient(135deg, #2B0B4D 0%, #3D1569 50%, #521486 100%);
+            display: flex; align-items: center; gap: 22px;
             padding: 24px 30px;
             border-radius: 14px;
             color: #ffffff;
@@ -36,28 +41,38 @@ st.markdown("""
             text-transform: uppercase;
         }
         .catalog-hero p {
-            color: #cfd8dc;
+            color: #D9CCF0;
             font-size: 0.95rem;
             margin: 6px 0 0 0;
         }
         .detail-box {
-            background-color: rgba(255, 255, 255, 0.05);
-            border-left: 4px solid #38bdf8;
+            background-color: rgba(82, 20, 134, 0.08);
+            border-left: 4px solid #521486;
             padding: 16px 20px;
             border-radius: 8px;
             margin-top: 1rem;
             margin-bottom: 1rem;
         }
+        .catalog-hero .upy {
+            width: 78px; height: 78px; border-radius: 50%;
+            background: #ffffff; padding: 4px; flex: none;
+        }
+        [data-testid="stSidebar"] {background: #2B0B4D;}
+        [data-testid="stSidebar"] * {color: #E6DCF5 !important;}
     </style>
 """, unsafe_allow_html=True)
 
 # Banner superior
 st.markdown("""
     <div class="catalog-hero">
+        {logo}
+        <div>
         <h1>Catálogo Laboratorio de PCB</h1>
-        <p>Explorador interactivo: selecciona una categoría o ubicación para ver los equipos en detalle</p>
+        <p>Universidad Politécnica de Yucatán · Explorador interactivo: selecciona una categoría o ubicación para ver los equipos en detalle</p>
+        </div>
     </div>
-""", unsafe_allow_html=True)
+""".replace("{logo}", f'<img class="upy" src="data:image/png;base64,{LOGO_B64}" alt="Logo UPY">' if LOGO_B64 else ""),
+    unsafe_allow_html=True)
 
 IMG_DIR = Path(__file__).resolve().parents[1] / "frontend" / "img"
 
@@ -102,8 +117,8 @@ try:
 
         # Nombres legibles de categoría y ubicación (se definen siempre, aunque no haya equipos)
         cat_name_col = 'name' if 'name' in df_cats.columns else df_cats.columns[1]
-        loc_parts = [c for c in ('lab', 'shelf_cabinet') if c in df_locs.columns] or [df_locs.columns[1]]
-        df_locs['ubicacion'] = df_locs[loc_parts].astype(str).agg(' – '.join, axis=1)
+        loc_parts = [c for c in ('lab', 'building') if c in df_locs.columns] or [df_locs.columns[1]]
+        df_locs['ubicacion'] = df_locs[loc_parts].astype(str).agg(' · '.join, axis=1)
         loc_name_col = 'ubicacion'
         if not df_items.empty:
             cat_map = dict(zip(df_cats['category_id'], df_cats[cat_name_col]))

@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS catalog_items (
     model VARCHAR(255),
     category_id INTEGER NOT NULL,
     location_id INTEGER NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,  -- baja lógica: FALSE = dado de baja (conserva su historial)
     CONSTRAINT fk_item_category 
         FOREIGN KEY (category_id) 
         REFERENCES categories (category_id) 

@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 from pathlib import Path
@@ -40,28 +41,94 @@ LABELS = {
     "modified_attributes": "Cambios",
 }
 
+NAV_ICONS = {
+    "Resumen": ":material/dashboard:", "Categorías": ":material/category:", "Ubicaciones": ":material/location_on:",
+    "Catálogo": ":material/inventory_2:", "Agregar equipo": ":material/add_circle:", "Historial": ":material/history:",
+    "Acerca de": ":material/info:",
+}
+TEAM = [
+    ("Product Owner", "Didier Gamboa Angulo", "N/A"),
+    ("Scrum Master", "David Juárez Nava", "2509215"),
+    ("Development Team", "David Juárez Nava", "2509215"),
+    ("Development Team", "Gener Daniel Pacheco Moo", "2509219"),
+    ("Development Team", "Jovanhy Alejandro Solis Escamilla", "2409224"),
+    ("Development Team", "José Alejandro Juárez Pacheco", "2509213"),
+    ("Development Team", "Pedro Enrique Alonzo Jimenez", "2509007"),
+]
+ACTIONS = {"INSERT": ("➕", "Alta"), "UPDATE": ("✏️", "Cambio"), "REMOVED": ("🗑️", "Baja")}
+
+
+def cat_icon(name):
+    """Emoji según la categoría del equipo."""
+    s = str(name or "").lower()
+    if any(w in s for w in ("medic", "prueba", "oscilo", "multim")):
+        return "📟"
+    if any(w in s for w in ("aliment", "generac", "energ", "fuente")):
+        return "⚡"
+    if any(w in s for w in ("audiovis", "comput", "pantalla", "proyec")):
+        return "🖥️"
+    if any(w in s for w in ("mobili", "aula", "mueble", "pintarr")):
+        return "🪑"
+    return "📦"
+
+
 dialog = getattr(st, "dialog", None) or getattr(st, "experimental_dialog", None) or (lambda *a, **k: (lambda f: f))
 
-st.set_page_config(page_title="Catálogo Laboratorio de PCB", page_icon="⚡", layout="wide")
+LOGO_PATH = IMG_DIR / "upy_logo.png"
+LOGO_B64 = base64.b64encode(LOGO_PATH.read_bytes()).decode() if LOGO_PATH.is_file() else ""
+
+st.set_page_config(page_title="Catálogo Laboratorio de PCB · UPY",
+                   page_icon=str(LOGO_PATH) if LOGO_B64 else "⚡", layout="wide")
 
 st.markdown("""
 <style>
     .block-container {padding-top: 1.8rem; padding-bottom: 2.5rem;}
-    [data-testid="stSidebar"] {background: #0e3b33;}
-    [data-testid="stSidebar"] * {color: #d8ebe6 !important;}
-    .hero {background: linear-gradient(135deg, #0e3b33, #1d6b5b); border-left: 6px solid #c0773a;
-           padding: 24px 30px; border-radius: 14px; margin-bottom: 1.5rem;}
+    [data-testid="stSidebar"] {background: #2B0B4D;}
+    [data-testid="stSidebar"] * {color: #E6DCF5 !important;}
+    .hero {background: linear-gradient(135deg, #2B0B4D, #521486); border-left: 6px solid #A77BE6;
+           padding: 22px 30px; border-radius: 14px; margin-bottom: 1.5rem;
+           display: flex; align-items: center; gap: 22px;}
+    .hero .upy {width: 78px; height: 78px; border-radius: 50%; background: #ffffff; padding: 4px; flex: none;}
     .hero h1 {color: #ffffff !important; font-size: 1.8rem; font-weight: 700; margin: 0; padding: 0;}
-    .hero p {color: #bfe0d6; margin: 6px 0 0 0;}
-    .detail-box {border-left: 4px solid #c0773a; background: rgba(192, 119, 58, 0.09);
+    .hero p {color: #D9CCF0; margin: 6px 0 0 0;}
+    .side-logo {display: block; width: 120px; height: 120px; margin: 0 auto 8px auto;
+                border-radius: 50%; background: #ffffff; padding: 6px;}
+    .detail-box {border-left: 4px solid #521486; background: rgba(82, 20, 134, 0.08);
                  padding: 12px 18px; border-radius: 8px; margin: 1.2rem 0 0.8rem 0;}
     .detail-box h3 {margin: 0; padding: 0; font-size: 1.15rem;}
+    /* Las cajas de texto de la barra lateral son blancas: su texto debe ser oscuro (antes casi no se veía) */
+    [data-testid="stSidebar"] input, [data-testid="stSidebar"] textarea {color: #1E1229 !important;
+        -webkit-text-fill-color: #1E1229 !important; background: #ffffff !important;}
+    [data-testid="stSidebar"] [data-testid="stExpander"] details {background: rgba(255,255,255,0.06); border-radius: 10px;}
+    /* Tarjetas de resumen */
+    .kpis {display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 1.4rem;}
+    .kpi {background: #ffffff; border: 1px solid #E3DBEF; border-radius: 14px; padding: 18px 20px;
+          display: flex; gap: 14px; align-items: center; transition: transform .15s, box-shadow .15s;}
+    .kpi:hover {transform: translateY(-2px); box-shadow: 0 10px 24px rgba(43, 11, 77, .10);}
+    .kpi .ic {width: 48px; height: 48px; border-radius: 12px; background: #521486; color: #fff;
+              display: grid; place-items: center; font-size: 24px; flex: none;}
+    .kpi .num {font-size: 30px; font-weight: 700; line-height: 1; color: #1E1229;}
+    .kpi .lbl {color: #6B5F7D; font-size: 14px; margin-top: 4px;}
+    @media (max-width: 900px) {.kpis {grid-template-columns: repeat(2, 1fr);}}
+    /* Actividad reciente */
+    .tl {display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid #E3DBEF;}
+    .tl:last-child {border-bottom: 0;}
+    .tl .b {width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 17px; flex: none;}
+    .tl .INSERT {background: #e0f2ea;} .tl .UPDATE {background: #e3edf8;} .tl .REMOVED {background: #fbe6e3;}
+    .tl small {color: #6B5F7D;}
+    .code-pill {display: inline-block; background: #2B0B4D; color: #fff; font-size: 12px; font-weight: 600;
+                padding: 1px 9px; border-radius: 99px;}
+    .stButton button, .stDownloadButton button {border-radius: 10px;}
 </style>
 <div class="hero">
+    {logo}
+    <div>
     <h1>Catálogo Laboratorio de PCB</h1>
-    <p>Consulta, busca y administra los equipos del laboratorio.</p>
+    <p>Universidad Politécnica de Yucatán · Consulta, busca y administra los equipos del laboratorio.</p>
+    </div>
 </div>
-""", unsafe_allow_html=True)
+""".replace("{logo}", f'<img class="upy" src="data:image/png;base64,{LOGO_B64}" alt="Logo UPY">' if LOGO_B64 else ""),
+            unsafe_allow_html=True)
 
 
 # ---------- Utilidades ----------
@@ -157,13 +224,25 @@ def py(v):
     return v.item() if hasattr(v, "item") else v
 
 
+def editor():
+    """Sesión de editor activa ({'token', 'user'}) o None si está en modo consulta."""
+    return st.session_state.get("auth")
+
+
 def send(method, path, payload):
+    auth = editor()
+    headers = {"Authorization": f"Bearer {auth['token']}"} if auth else {}
     try:
-        r = requests.request(method, f"{API_BASE_URL}{path}", json=payload, timeout=5)
+        r = requests.request(method, f"{API_BASE_URL}{path}", json=payload, headers=headers, timeout=5)
     except requests.RequestException:
         return False, "No se pudo conectar con la API. Revisa que esté encendida."
     if r.ok:
         return True, r.json()
+    if r.status_code == 401:
+        st.session_state.pop("auth", None)
+        return False, "Tu sesión de editor venció. Vuelve a entrar desde la barra lateral."
+    if r.status_code == 403:
+        return False, "Tu rol solo permite consultar el catálogo."
     try:
         detail = r.json().get("detail", r.text)
     except ValueError:
@@ -171,17 +250,61 @@ def send(method, path, payload):
     return False, f"No se guardó: {str(detail).splitlines()[0]}"
 
 
+def login_form(key):
+    """Formulario para entrar o registrarse como editor con la contraseña especial."""
+    with st.form(key, clear_on_submit=False):
+        email = st.text_input("Correo institucional", placeholder="nombre@upy.edu.mx", key=f"{key}_email")
+        full_name = st.text_input("Nombre completo", help="Solo la primera vez que te registras.", key=f"{key}_name")
+        password = st.text_input("Contraseña especial de editores", type="password", key=f"{key}_pw",
+                                 help="Pídela al coordinador técnico del laboratorio.")
+        go = st.form_submit_button("Entrar como editor", type="primary", icon=":material/lock_open:", width="stretch")
+    if go:
+        try:
+            r = requests.post(f"{API_BASE_URL}/auth/login", timeout=5,
+                              json={"email": email, "password": password, "full_name": full_name})
+            if r.ok:
+                st.session_state.auth = r.json()
+                st.session_state.flash = f"Bienvenido, {r.json()['user']['full_name']}. Ya puedes editar."
+                st.cache_data.clear()
+                st.rerun()
+            else:
+                st.error(r.json().get("detail", "No se pudo iniciar sesión."))
+        except requests.RequestException:
+            st.error("No se pudo conectar con la API.")
+
+
 # ---------- Barra lateral ----------
 with st.sidebar:
-    st.markdown("### ⚡ Laboratorio de PCB")
+    if LOGO_B64:
+        st.markdown(f'<img class="side-logo" src="data:image/png;base64,{LOGO_B64}" alt="Logo UPY">',
+                    unsafe_allow_html=True)
+    st.markdown("### Laboratorio de PCB")
     section = st.radio(
         "Secciones",
-        ["Resumen", "Categorías", "Ubicaciones", "Catálogo", "Agregar equipo", "Historial"],
+        ["Resumen", "Categorías", "Ubicaciones", "Catálogo", "Agregar equipo", "Historial", "Acerca de"],
+        format_func=lambda s: f"{NAV_ICONS.get(s, '')} {s}",
         label_visibility="collapsed",
     )
-    if st.button("Actualizar datos"):
+    if st.button("Actualizar datos", icon=":material/refresh:"):
         st.cache_data.clear()
         st.rerun()
+
+    st.divider()
+    auth = editor()
+    if auth:
+        u = auth["user"]
+        st.markdown("#### ✏️ Modo editor activo")
+        st.markdown(f"**{u['full_name']}**  \n_{u['role']}_")
+        st.caption("Puedes agregar equipos y editar o dar de baja desde la ficha de cada uno.")
+        if st.button("Cerrar sesión", icon=":material/logout:"):
+            st.session_state.pop("auth", None)
+            st.session_state.edit_item = None
+            st.rerun()
+    else:
+        st.markdown("#### 🔐 Modo editor")
+        st.caption("Estás en **modo consulta**. Para agregar, editar o dar de baja equipos, entra con tu correo "
+                   "y la contraseña especial de editores.")
+        login_form("login_side")
 
 if "flash" in st.session_state:
     st.toast(st.session_state.pop("flash"), icon="✅")
@@ -205,8 +328,8 @@ loc_pk = "location_id" if "location_id" in locs.columns else next((c for c in lo
 
 cat_name = text_col(cats)
 locs = locs.copy()
-parts = [c for c in ("lab", "shelf_cabinet") if c in locs.columns] or [text_col(locs)]
-locs["_label"] = locs[parts].astype(str).agg(" – ".join, axis=1)
+parts = [c for c in ("lab", "building") if c in locs.columns] or [text_col(locs)]
+locs["_label"] = locs[parts].astype(str).agg(" · ".join, axis=1)
 
 items = raw_items.copy()
 if "category_id" in items.columns:
@@ -309,7 +432,7 @@ def detail(item_id):
         return
     row = row.iloc[0]
     n = st.session_state.get("form_n", 0)
-    if st.session_state.get("edit_item") == item_id:
+    if st.session_state.get("edit_item") == item_id and editor():
         st.markdown(f'<div class="detail-box"><h3>Editar «{row[name_c]}»</h3></div>', unsafe_allow_html=True)
         raw = raw_items[raw_items[pk] == item_id].iloc[0].to_dict()
         sent, vals = item_form(f"edit_{item_id}_{n}", raw)
@@ -318,14 +441,32 @@ def detail(item_id):
             submit("PUT", f"/catalog-items/{item_id}", vals, "Cambios guardados")
     else:
         st.markdown(f"## {row[name_c]}")
-        chips = [f"📂 {row.get('Categoría') or '—'}", f"📍 {row.get('Ubicación') or '—'}"]
+        chips = [f"{cat_icon(row.get('Categoría'))} {row.get('Categoría') or '—'}", f"📍 {row.get('Ubicación') or '—'}"]
+        if row.get("internal_code"):
+            chips.insert(0, f"🔖 `{row['internal_code']}`")
         if status_col:
             chips.append(f"{lbl(status_col)}: **{row[status_col]}**")
         st.markdown("  &nbsp;&nbsp;|&nbsp;&nbsp;  ".join(chips))
         show_photo(row)
         ficha(row)
-        st.button("Editar equipo", key="edit_btn", type="primary",
-                  on_click=lambda: st.session_state.update(edit_item=item_id))
+        if editor():
+            st.button("Editar equipo", key="edit_btn", type="primary", icon=":material/edit:",
+                      on_click=lambda: st.session_state.update(edit_item=item_id))
+            with st.expander("Dar de baja este equipo", icon=":material/delete:"):
+                st.caption("El equipo dejará de aparecer en el catálogo. Su historial se conserva.")
+                sure = st.checkbox(f"Confirmo que quiero dar de baja «{row[name_c]}»", key=f"rm_ok_{item_id}")
+                if st.button("Dar de baja", key=f"rm_{item_id}", disabled=not sure):
+                    with st.spinner("Dando de baja…"):
+                        ok, res = send("DELETE", f"/catalog-items/{item_id}", None)
+                    if ok:
+                        st.cache_data.clear()
+                        st.session_state.flash = f"«{row[name_c]}» se dio de baja"
+                        st.rerun()
+                    else:
+                        st.error(res)
+        else:
+            st.info("🔒 Solo consulta. Para editar o dar de baja este equipo, entra como editor "
+                    "en la barra lateral (sección **Modo editor**).")
 
 
 def reset_filters():
@@ -365,13 +506,14 @@ def master_detail(parent, pk_, fk, title, key):
     cols = st.columns(3)
     for n, r in enumerate(shown.to_dict("records")):
         with cols[n % 3].container(border=True):
-            st.markdown(f"**{r[title]}**")
+            st.markdown(f"#### {cat_icon(r[title]) if key == 'cats' else '📍'} {r[title]}")
             extra = " | ".join(f"{lbl(k)}: {v}" for k, v in r.items()
                                if k not in skip and not k.startswith("_") and pd.notna(v))
             if extra:
                 st.caption(extra)
             st.caption(f"📦 {int(counts.get(r[pk_], 0))} equipos")
-            st.button("Ver equipos", key=f"g_{key}_{r[pk_]}", on_click=open_group, args=(fk, r[pk_], r[title]))
+            st.button("Ver equipos", key=f"g_{key}_{r[pk_]}", on_click=open_group, args=(fk, r[pk_], r[title]),
+                      icon=":material/visibility:", width="stretch")
     grp = st.session_state.pop("open_group", None)
     if grp:
         group_dialog(*grp)
@@ -379,18 +521,49 @@ def master_detail(parent, pk_, fk, title, key):
 
 # ---------- Secciones ----------
 if section == "Resumen":
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Equipos registrados", len(items))
-    c2.metric("Categorías", len(cats))
-    c3.metric("Ubicaciones", len(locs))
+    try:
+        logs_all = fetch("audit-logs")
+    except requests.RequestException:
+        logs_all = pd.DataFrame()
+    st.markdown(f"""<div class="kpis">
+      <div class="kpi"><div class="ic">🧰</div><div><div class="num">{len(items)}</div><div class="lbl">Equipos registrados</div></div></div>
+      <div class="kpi"><div class="ic">🏷️</div><div><div class="num">{len(cats)}</div><div class="lbl">Categorías</div></div></div>
+      <div class="kpi"><div class="ic">📍</div><div><div class="num">{len(locs)}</div><div class="lbl">Ubicaciones</div></div></div>
+      <div class="kpi"><div class="ic">🕒</div><div><div class="num">{len(logs_all)}</div><div class="lbl">Movimientos en el historial</div></div></div>
+    </div>""", unsafe_allow_html=True)
+
+    st.markdown("#### :material/photo_library: Equipos del laboratorio")
+    gcols = st.columns(4)
+    for n, r in enumerate(items.head(8).to_dict("records")):
+        with gcols[n % 4].container(border=True):
+            show_photo(r, caption=False)
+            st.markdown(f"**{r[name_c]}**")
+            st.caption(f"{cat_icon(r.get('Categoría'))} {r.get('Categoría') or '—'}")
+            st.button("Ver ficha", key=f"home_{r[pk]}", on_click=open_card, args=(r[pk],),
+                      icon=":material/visibility:", width="stretch")
+
     st.divider()
-    left, right = st.columns(2)
-    if "Categoría" in items.columns and not items.empty:
-        left.markdown("##### Equipos por categoría")
-        left.bar_chart(items["Categoría"].value_counts(), color="#1d6b5b")
-    if "Ubicación" in items.columns and not items.empty:
-        right.markdown("##### Equipos por ubicación")
-        right.bar_chart(items["Ubicación"].value_counts(), color="#c0773a")
+    left, right = st.columns([1.1, 1])
+    with left:
+        st.markdown("#### :material/bar_chart: Equipos por categoría")
+        if "Categoría" in items.columns and not items.empty:
+            st.bar_chart(items["Categoría"].value_counts(), color="#521486", horizontal=True)
+    with right:
+        st.markdown("#### :material/history: Actividad reciente")
+        if logs_all.empty:
+            st.caption("Todavía no hay movimientos.")
+        else:
+            html = ""
+            for l in logs_all.head(5).to_dict("records"):
+                emo, txt = ACTIONS.get(l.get("action_performed"), ("🕒", l.get("action_performed")))
+                when = pd.to_datetime(l.get("timestamp")).strftime("%d/%m/%Y %H:%M") if l.get("timestamp") else ""
+                html += (f'<div class="tl"><div class="b {l.get("action_performed")}">{emo}</div><div><b>{txt}</b> · '
+                         f'{l.get("item_name") or "Equipo"}<br><small>{l.get("user_name") or "—"} · {when}</small></div></div>')
+            st.markdown(html, unsafe_allow_html=True)
+
+    oi = st.session_state.pop("open_item", None)
+    if oi is not None:
+        detail(oi)
 
 elif section == "Categorías":
     st.subheader("Categorías")
@@ -409,7 +582,8 @@ elif section == "Catálogo":
     top1, top2 = st.columns([3, 1])
     q = top1.text_input("Buscar", key="f_q", placeholder="Buscar por nombre estándar…",
                         label_visibility="collapsed")
-    mode = top2.radio("Vista", ["Tarjetas", "Tabla"], horizontal=True, key="f_view", label_visibility="collapsed")
+    mode = top2.radio("Vista", ["Tarjetas", "Tabla"], horizontal=True, key="f_view", label_visibility="collapsed",
+                      format_func=lambda m: (":material/grid_view: " if m == "Tarjetas" else ":material/table_rows: ") + m)
 
     fc = st.columns(5)
     cat_f = fc[0].multiselect("Categoría", sorted(cats[cat_name].astype(str)), key="f_cat",
@@ -420,7 +594,7 @@ elif section == "Catálogo":
         status_f = fc[2].multiselect(lbl(status_col), sorted(items[status_col].dropna().astype(str).unique()),
                                      key="f_status", placeholder="Todos")
     sort_f = fc[3].selectbox("Ordenar por", SORTS, key="f_sort")
-    fc[4].button("Limpiar filtros", on_click=reset_filters, key="clr1")
+    fc[4].button("Limpiar filtros", on_click=reset_filters, key="clr1", icon=":material/filter_alt_off:")
 
     df = items.copy()
     if cat_f and "Categoría" in df.columns:
@@ -439,7 +613,7 @@ elif section == "Catálogo":
     info, dl = st.columns([4, 1])
     info.caption(f"Mostrando {len(df)} de {len(items)} equipos")
     dl.download_button("Descargar CSV", items_view(df).to_csv(index=False).encode("utf-8-sig"),
-                       file_name="catalogo_pcb.csv", mime="text/csv")
+                       file_name="catalogo_pcb.csv", mime="text/csv", icon=":material/download:")
 
     if df.empty:
         st.warning("Ningún equipo coincide con tu búsqueda o filtros.")
@@ -459,14 +633,17 @@ elif section == "Catálogo":
         for n, r in enumerate(df.head(30).to_dict("records")):
             with cols[n % 3].container(border=True):
                 show_photo(r, caption=False)
-                st.markdown(f"**{r[name_c]}**")
                 if r.get("internal_code"):
-                    st.caption(f"🔖 {r['internal_code']}")
-                st.caption(f"📂 {r.get('Categoría') or '—'}")
+                    st.markdown(f'<span class="code-pill">{r["internal_code"]}</span>', unsafe_allow_html=True)
+                st.markdown(f"**{r[name_c]}**")
+                st.caption(f"{cat_icon(r.get('Categoría'))} {r.get('Categoría') or '—'}")
+                if r.get("brand") or r.get("model"):
+                    st.caption("⭐ " + " · ".join(str(x) for x in (r.get("brand"), r.get("model")) if x))
                 st.caption(f"📍 {r.get('Ubicación') or '—'}")
                 if status_col:
                     st.caption(f"{lbl(status_col)}: {r[status_col]}")
-                st.button("Ver ficha", key=f"v{r[pk]}", on_click=open_card, args=(r[pk],))
+                st.button("Ver ficha", key=f"v{r[pk]}", on_click=open_card, args=(r[pk],),
+                          icon=":material/visibility:", width="stretch")
         if len(df) > 30:
             st.caption("Se muestran los primeros 30. Usa la búsqueda o los filtros para acotar.")
 
@@ -475,33 +652,79 @@ elif section == "Catálogo":
         detail(oi)
 
 elif section == "Agregar equipo":
-    st.subheader("Agregar equipo")
-    st.caption("Los campos con * son obligatorios.")
+    st.subheader(":material/add_circle: Agregar equipo")
+    if not editor():
+        st.info("🔒 Solo el personal del laboratorio y el coordinador técnico pueden agregar equipos. "
+                "Entra como editor aquí mismo o desde la barra lateral.")
+        _, mid, _ = st.columns([1, 2, 1])
+        with mid:
+            login_form("login_add")
+        st.stop()
+    st.caption(f"Registrando como **{editor()['user']['full_name']}**. Los campos con * son obligatorios.")
     sent, vals = item_form(f"new_{st.session_state.get('form_n', 0)}")
     if sent:
         submit("POST", "/catalog-items", vals, "Equipo agregado al catálogo")
 
 elif section == "Historial":
-    st.subheader("Historial de cambios")
+    st.subheader(":material/history: Historial de cambios")
     try:
         logs = fetch("audit-logs")
     except requests.RequestException:
         st.error("No se pudo cargar el historial.")
         st.stop()
-    q = st.text_input("Buscar", placeholder="Filtrar el historial…", label_visibility="collapsed")
-    logs = logs.copy()
-    if "item_id" in logs.columns and has_cols:
-        logs.insert(1, "Equipo", logs["item_id"].map(dict(zip(raw_items[pk], raw_items[name_c]))))
-    try:
-        users = fetch("users")
-        u_name = text_col(users)
-        if "user_id" in logs.columns and "user_id" in users.columns:
-            logs.insert(2, "Usuario", logs["user_id"].map(dict(zip(users["user_id"], users[u_name]))))
-    except requests.RequestException:
-        pass
-    shown = search(logs, q)
-    if shown.empty:
+    if logs.empty:
         st.info("No hay movimientos que mostrar.")
+        st.stop()
+    acts = logs["action_performed"].value_counts() if "action_performed" in logs.columns else {}
+    m1, m2, m3 = st.columns(3)
+    m1.metric("➕ Altas", int(acts.get("INSERT", 0)))
+    m2.metric("✏️ Cambios", int(acts.get("UPDATE", 0)))
+    m3.metric("🗑️ Bajas", int(acts.get("REMOVED", 0)))
+    q = st.text_input("Buscar", placeholder="Filtrar por equipo, usuario o acción…", label_visibility="collapsed")
+    view = pd.DataFrame({
+        "Fecha": pd.to_datetime(logs["timestamp"]).dt.strftime("%d/%m/%Y %H:%M"),
+        "Acción": logs["action_performed"].map(lambda a: " ".join(ACTIONS.get(a, ("•", a)))),
+        "Equipo": logs.get("item_name", logs.get("item_id")),
+        "Código": logs.get("item_code"),
+        "Usuario": logs.get("user_name", logs.get("user_id")),
+        "Cambios": logs.get("modified_attributes"),
+    })
+    shown = search(view, q, cols=list(view.columns))
+    if shown.empty:
+        st.info("Ningún movimiento coincide con tu búsqueda.")
     else:
-        st.dataframe(pretty(shown.drop(columns=[c for c in ("item_id", "user_id") if c in shown.columns])),
-                     hide_index=True)
+        st.dataframe(shown, hide_index=True, width="stretch")
+
+elif section == "Acerca de":
+    st.subheader(":material/info: Acerca de")
+    st.markdown(f"""<div class="hero" style="margin-top:0">
+        {'<img class="upy" src="data:image/png;base64,' + LOGO_B64 + '" alt="Logo UPY">' if LOGO_B64 else ''}
+        <div><h1 style="font-size:1.5rem">Laboratory Catalog</h1>
+        <p>Catálogo digital del Laboratorio de Manufactura de PCB (Edificio C) de la Universidad Politécnica
+        de Yucatán. Proyecto de Programación Avanzada · Team 1.</p></div></div>""", unsafe_allow_html=True)
+
+    st.markdown("#### :material/groups: Equipo Scrum")
+    st.dataframe(pd.DataFrame(TEAM, columns=["Rol", "Nombre", "Matrícula"]), hide_index=True, width="stretch")
+
+    left, right = st.columns(2)
+    with left, st.container(border=True):
+        st.markdown("#### :material/lock: Cómo actualizar el catálogo")
+        st.markdown(
+            "1. En la barra lateral, ve a **🔐 Modo editor**.\n"
+            "2. Escribe tu **correo institucional** y, si es la primera vez, tu **nombre completo**.\n"
+            "3. Escribe la **contraseña especial de editores** (pídela al coordinador técnico).\n"
+            "4. Ya puedes **agregar** equipos en *Agregar equipo*, y **editar** o **dar de baja** "
+            "desde *Ver ficha* de cada equipo."
+        )
+        st.caption("Cada cambio queda en el Historial con tu nombre. Sin iniciar sesión, el catálogo es solo de consulta.")
+        if editor():
+            st.success(f"Ya estás en modo editor como {editor()['user']['full_name']}.", icon=":material/check_circle:")
+    with right, st.container(border=True):
+        st.markdown("#### :material/code: Proyecto")
+        f1, f2 = st.columns(2)
+        f1.markdown("**Instructor**  \nDidier Gamboa Angulo")
+        f2.markdown("**Periodo**  \n03/10/2026 – 20/11/2026")
+        f1.markdown("**Base de datos**  \nPostgreSQL")
+        f2.markdown("**API**  \nFastAPI + SQLAlchemy")
+        f1.markdown("**Interfaces**  \nHTML + Streamlit")
+        f2.markdown("**Licencia**  \nMIT")

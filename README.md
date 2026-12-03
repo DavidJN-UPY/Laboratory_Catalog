@@ -103,6 +103,7 @@ python scripts/verify_database.py    # Comprueba conteos y relaciones
 
 > ¿Quieres empezar de cero? Ejecuta `sql/00_reset_demo.sql` en pgAdmin (**borra todas las tablas**) y repite este paso.
 > `sql/02_validate_data.sql` tiene consultas extra de validación para pgAdmin.
+> **¿Tu base se cargó antes con 3 ubicaciones?** Ejecuta una vez `sql/03_single_location.sql` en pgAdmin: deja solo el Laboratorio de Manufactura PCB (Edificio C) y mueve ahí todos los equipos.
 
 ### 6. Levantar la API (terminal 1)
 
@@ -153,11 +154,30 @@ Abre http://127.0.0.1:8501. La barra lateral debe decir **🟢 API conectada**.
 | GET | `/physical-locations` | Lista de ubicaciones |
 | GET | `/users` | Lista de usuarios |
 | GET | `/catalog-items` | Lista de equipos |
-| POST | `/catalog-items` | Crea un equipo (si no envías `internal_code`, se genera automáticamente) |
-| PUT | `/catalog-items/{item_id}` | Actualiza un equipo |
+| POST | `/auth/login` | Entra o se registra como editor (correo + contraseña maestra) |
+| GET | `/auth/me` | Datos del editor con sesión activa 🔒 |
+| POST | `/catalog-items` | Crea un equipo 🔒 (si no envías `internal_code`, se genera automáticamente) |
+| PUT | `/catalog-items/{item_id}` | Actualiza un equipo 🔒 |
+| DELETE | `/catalog-items/{item_id}` | Da de baja un equipo (baja lógica: deja de verse, conserva su historial) 🔒 |
 | GET | `/audit-logs` | Historial de cambios |
 | GET | `/img/{internal_code}.jpg` | Foto del equipo |
 | GET | `/img/credits.json` | Lista de fotos disponibles y su origen |
+
+---
+
+## 🔐 Quién puede modificar el catálogo
+
+| Rol | Puede |
+|---|---|
+| **Technical Coordinator**, **Laboratory Staff** | Ver, buscar, **agregar, editar y dar de baja** equipos |
+| **Student**, **Teacher** y cualquier visitante | Ver, buscar y abrir fichas (**solo consulta**) |
+
+* Consultar no requiere sesión: el catálogo HTML y Streamlit funcionan en **modo consulta** para todos.
+* Para modificar, en Streamlit abre **«Entrar como editor»** en la barra lateral y escribe tu correo y la **contraseña maestra**. Si el correo es nuevo, escribe también tu nombre: quedas registrado como *Laboratory Staff*.
+* La contraseña maestra es `EDITOR_MASTER_PASSWORD` del `.env`; si no la defines, se usa `DB_PASSWORD` (la de PostgreSQL / pgAdmin). Se valida solo en la API y nunca viaja a los frontends.
+* Los endpoints marcados con 🔒 exigen `Authorization: Bearer <token>` (sesión de 8 horas). Sin sesión responden **401**; con un rol de solo consulta, **403**.
+* **Dar de baja** no borra el equipo: lo marca como inactivo (`is_active = FALSE`), así su historial se conserva. La API agrega esta columna sola al arrancar si tu base aún no la tiene.
+* Cada alta, cambio o baja queda en **`audit_logs`** con el usuario que lo hizo, la fecha y los campos modificados.
 
 ---
 
@@ -204,7 +224,8 @@ Laboratory_Catalog/
 ├── sql/
 │   ├── 00_reset_demo.sql     # Borra las tablas (opcional, destructivo)
 │   ├── 01_create_tables.sql  # Esquema y relaciones
-│   └── 02_validate_data.sql  # Consultas de validación
+│   ├── 02_validate_data.sql  # Consultas de validación
+│   └── 03_single_location.sql # Deja una sola ubicación (Lab. PCB, Edificio C)
 ├── scripts/
 │   ├── db_config.py          # Conexión a PostgreSQL desde .env
 │   ├── test_connection.py

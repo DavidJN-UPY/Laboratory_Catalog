@@ -11,7 +11,7 @@ SELECT 'audit_logs', COUNT(*) FROM audit_logs;
 
 -- 2. Relaciones: Listar cada equipo con su categoría y ubicación exacta
 SELECT i.internal_code, i.standardized_name, c.name AS category, 
-       CONCAT(p.building, ' - ', p.lab, ' (', p.shelf_cabinet, ')') AS exact_location
+       CONCAT(p.lab, ' - ', p.building) AS exact_location
 FROM catalog_items AS i
 JOIN categories AS c ON c.category_id = i.category_id
 JOIN physical_locations AS p ON p.location_id = i.location_id
